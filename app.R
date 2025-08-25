@@ -32,7 +32,7 @@ ui <- fluidPage(
 
           /* custom arrow icon */
           details summary::before {
-            content: '▶'; 
+            content: '▶';
             position: absolute;
             left: 0;
             transition: transform 0.2s ease;
@@ -44,7 +44,7 @@ ui <- fluidPage(
         "))
       ),
       tags$details(
-        open = TRUE,  # start expanded by default
+        open = TRUE, # start expanded by default
         tags$summary("Scoring Settings"),
         # Input fields for user configuration
         numericInput("currentYear", "Current Year", value = 2024, min = 2000, max = 2100),
@@ -58,26 +58,26 @@ ui <- fluidPage(
       tags$details(
         # open = FALSE,
         tags$summary("Advanced Scoring Settings"),
-          numericInput("rushingYardMultiplier", "Rushing Yard Multiplier", value = 0.1),
-          numericInput("rushingTDMultiplier", "Rushing TD Multiplier", value = 6),
-          numericInput("receivingYardMultiplier", "Receiving Yard Multiplier", value = 0.1),
-          numericInput("teReceivingYardMultiplier", "TE Receiving Yard Multiplier", value = 0.1),
-          helpText("Most leagues this will match receivingYardMultiplier. Except in TE Premium leagues"),
-          numericInput("receivingTDMultiplier", "Receiving TD Multiplier", value = 6),
-          numericInput("interceptionMultiplier", "Interception Multiplier", value = -2),
-          numericInput("fumbleMultiplier", "Fumble Multiplier", value = -2)
+        numericInput("rushingYardMultiplier", "Rushing Yard Multiplier", value = 0.1),
+        numericInput("rushingTDMultiplier", "Rushing TD Multiplier", value = 6),
+        numericInput("receivingYardMultiplier", "Receiving Yard Multiplier", value = 0.1),
+        numericInput("teReceivingYardMultiplier", "TE Receiving Yard Multiplier", value = 0.1),
+        helpText("Most leagues this will match receivingYardMultiplier. Except in TE Premium leagues"),
+        numericInput("receivingTDMultiplier", "Receiving TD Multiplier", value = 6),
+        numericInput("interceptionMultiplier", "Interception Multiplier", value = -2),
+        numericInput("fumbleMultiplier", "Fumble Multiplier", value = -2)
       ),
       tags$details(
         open = TRUE,
         tags$summary("VoRP Fields"),
-          # VORP fields
-          numericInput("leagueSize", "League Size (teams)", value = 12, min = 1),
-          numericInput("qbStarters", "QBs per team", value = 1, min = 0),
-          numericInput("rbStarters", "RBs per team", value = 2, min = 0),
-          numericInput("wrStarters", "WRs per team", value = 2, min = 0),
-          numericInput("teStarters", "TEs per team", value = 1, min = 0),
-          numericInput("flexSpots", "Flex spots (RB/WR/TE) per team", value = 1, min = 0)
-          # checkboxGroupInput("flexPositions", "Flex positions allowed", choices = c("RB", "WR", "TE"), selected = c("RB", "WR", "TE"))
+        # VORP fields
+        numericInput("leagueSize", "League Size (teams)", value = 12, min = 1),
+        numericInput("qbStarters", "QBs per team", value = 1, min = 0),
+        numericInput("rbStarters", "RBs per team", value = 2, min = 0),
+        numericInput("wrStarters", "WRs per team", value = 2, min = 0),
+        numericInput("teStarters", "TEs per team", value = 1, min = 0),
+        numericInput("flexSpots", "Flex spots (RB/WR/TE) per team", value = 1, min = 0)
+        # checkboxGroupInput("flexPositions", "Flex positions allowed", choices = c("RB", "WR", "TE"), selected = c("RB", "WR", "TE"))
       ),
       # Custom title for Excel files
       textInput("customTitle", "Custom Title (optional)", value = ""),
@@ -273,6 +273,116 @@ runVorpAnalysis <- function(input, results) {
   results$VoRP <- avg_all_vorp_sorted
 }
 
+# Function to apply gradient coloring to a single column
+apply_column_gradient <- function(df, column, n = 32, high_is_good = TRUE) {
+  # Subset top n rows
+  df_subset <- df[1:min(n, nrow(df)), , drop = FALSE]
+
+  # Get the values to scale
+  values <- df_subset[[column]]
+
+  # Scale between 0 and 1
+  rng <- range(values, na.rm = TRUE)
+  scaled <- (values - rng[1]) / diff(rng)
+
+  # Define palette (red → white → green or green → white → red)
+  if (high_is_good) {
+    pal <- colorRampPalette(c("red", "white", "green"))
+  } else {
+    pal <- colorRampPalette(c("green", "white", "red"))
+  }
+
+  # Assign colors
+  # colors <- pal(100)[as.numeric(cut(scaled, breaks = 100))]
+  # Include rightmost = TRUE so the max value is included
+  colors <- pal(100)[as.numeric(cut(scaled, breaks = 100, include.lowest = TRUE, right = TRUE))]
+
+  # Return with style applied (example for DT)
+  df_subset[[column]] <- DT::formatStyle(
+    columns = column,
+    backgroundColor = DT::styleEqual(values, colors)
+  )
+
+  return(df_subset)
+}
+
+# Function to render any position table
+render_position_table <- function(df, order_col = "Fantasy_Points",
+                                  round_cols = NULL,
+                                  gradient_cols = NULL,
+                                  gradient_n = 32,
+                                  gradient_direction = NULL) {
+  dt <- DT::datatable(
+    df,
+    extensions = c("Buttons", "ColReorder", "FixedHeader"),
+    options = list(
+      dom = "Bfrtip",
+      buttons = c("colvis"),
+      pageLength = 25,
+      autoWidth = TRUE,
+      colReorder = TRUE,
+      fixedHeader = TRUE,
+      order = list(list(which(colnames(df) == order_col), "desc"))
+    ),
+    rownames = FALSE
+  )
+
+  # Round numeric columns
+  if (!is.null(round_cols)) {
+    dt <- dt %>% formatRound(columns = round_cols, digits = 1)
+  }
+
+  # Apply gradient coloring per column
+  if (!is.null(gradient_cols)) {
+    for (col in gradient_cols) {
+      high_good <- if (!is.null(gradient_direction) && col %in% names(gradient_direction)) {
+        gradient_direction[[col]]
+      } else {
+        TRUE
+      }
+
+      # Subset for top n rows if n is provided
+      n_rows <- min(gradient_n, nrow(df))
+      values <- df[[col]][1:n_rows]
+
+      # Defensive check
+      if (all(is.na(values)) || diff(range(values, na.rm = TRUE)) == 0) {
+        message(sprintf("Skipping gradient for column '%s' (all NA or zero range)", col))
+        next # skip bad column
+      }
+
+      rng <- range(values, na.rm = TRUE)
+      scaled <- (values - rng[1]) / diff(rng)
+      pal <- if (high_good) colorRampPalette(c("red", "white", "green")) else colorRampPalette(c("green", "white", "red"))
+      colors <- pal(100)[as.numeric(cut(scaled, breaks = 100))]
+
+      dt <- dt %>% formatStyle(
+        columns = col,
+        backgroundColor = styleEqual(values, colors)
+      )
+    }
+  }
+
+  return(dt)
+}
+
+# Gradient direction maps
+qb_gradient <- c(
+  "Cmp." = TRUE, "Pa_Yds" = TRUE, "Pa_TDs" = TRUE, "Pa_Yds_A" = TRUE, "Pa_Yds_G" = TRUE,
+  "NY.A" = TRUE, "ANY.A" = TRUE, "Ru_Yds" = TRUE, "Ru_TDs" = TRUE, "Ru_Yds_A" = TRUE,
+  "Fantasy_Points" = TRUE
+)
+rb_gradient <- c(
+  "Ru_Att." = TRUE, "Ru_Yds" = TRUE, "Ru_TDs" = TRUE, "Ru_Yds_A" = TRUE, "Ru_Yds_G" = TRUE,
+  "Tgt" = TRUE, "Re_Yds" = TRUE, "Yd_Rec" = TRUE, "Re_TDs" = TRUE, "Y.Tgt" = TRUE, "Fantasy_Points" = TRUE
+)
+wrte_gradient <- c(
+  "Tgt" = TRUE, "Re_Yds" = TRUE, "Yd_Rec" = TRUE, "Re_TDs" = TRUE, "Y.Tgt" = TRUE, "Fantasy_Points" = TRUE
+)
+
+# For high-to-low columns like Age or Int
+high_to_low_cols <- c("Age", "Int")
+
 server <- function(input, output, session) {
   # Store results in reactive values
   results <- reactiveValues(
@@ -284,24 +394,89 @@ server <- function(input, output, session) {
     runVorpAnalysis(input, results)
   })
 
-  # Render tables
+  # Position tables
   output$qbTable <- renderDT({
     req(results$QB)
-    # datatable(results$QB)
-    datatable(results$QB, options = list(pageLength = 25, order = list(list( which(colnames(results$QB) == "Fantasy_Points"), 'desc'))))
+    render_position_table(
+      results$QB,
+      round_cols = c("Fantasy_Points"),
+      gradient_cols = c(names(qb_gradient), high_to_low_cols),
+      gradient_direction = c(qb_gradient, setNames(rep(FALSE, length(high_to_low_cols)), high_to_low_cols)),
+      gradient_n = 32
+    )
   })
-  output$rbTable <- renderDT({ req(results$RB); datatable(results$RB, options = list(pageLength = 25, order = list(list( which(colnames(results$RB) == "Fantasy_Points"), 'desc')))) })
-  output$wrTable <- renderDT({ req(results$WR); datatable(results$WR, options = list(pageLength = 25, order = list(list( which(colnames(results$WR) == "Fantasy_Points"), 'desc')))) })
-  output$teTable <- renderDT({ req(results$TE); datatable(results$TE, options = list(pageLength = 25, order = list(list( which(colnames(results$TE) == "Fantasy_Points"), 'desc')))) })
+
+  output$rbTable <- renderDT({
+    req(results$RB)
+    render_position_table(
+      results$RB,
+      round_cols = c("Fantasy_Points"),
+      gradient_cols = c(names(rb_gradient), high_to_low_cols),
+      gradient_direction = c(rb_gradient, setNames(rep(FALSE, length(high_to_low_cols)), high_to_low_cols)),
+      gradient_n = 64
+    )
+  })
+
+  output$wrTable <- renderDT({
+    req(results$WR)
+    render_position_table(
+      results$WR,
+      round_cols = c("Fantasy_Points"),
+      gradient_cols = c(names(wrte_gradient), high_to_low_cols),
+      gradient_direction = c(wrte_gradient, setNames(rep(FALSE, length(high_to_low_cols)), high_to_low_cols)),
+      gradient_n = 64
+    )
+  })
+
+  output$teTable <- renderDT({
+    req(results$TE)
+    render_position_table(
+      results$TE,
+      round_cols = c("Fantasy_Points"),
+      gradient_cols = c(names(wrte_gradient), high_to_low_cols),
+      gradient_direction = c(wrte_gradient, setNames(rep(FALSE, length(high_to_low_cols)), high_to_low_cols)),
+      gradient_n = 32
+    )
+  })
+
+  # VoRP table with gradient on Avg_Fantasy_Points, all rows
   output$vorpTable <- renderDT({
     req(results$VoRP)
+
+    # VoRP table sorting
+    voRP_col_index <- which(colnames(results$VoRP) == "VoRP")
+    if (length(voRP_col_index) == 0) {
+      voRP_col_index <- which(sapply(results$VoRP, is.numeric))[1]
+    }
+
     datatable(
       results$VoRP,
+      extensions = c("Buttons", "ColReorder", "FixedHeader"),
       options = list(
-        order = list(list(which(colnames(results$VoRP) == "VoRP"), 'desc')),
-        pageLength = 25   # set default to 25 entries
+        dom = "Bfrtip",
+        buttons = c("colvis"),
+        pageLength = 25,
+        autoWidth = TRUE,
+        colReorder = TRUE,
+        fixedHeader = TRUE,
+        # order = list(list(voRP_col_index, "desc")) # fixed sorting
+        order = list(list(2, "desc")) # VoRP is 2nd column
+      ),
+      rownames = FALSE
+    ) %>%
+      formatRound(columns = c("VoRP", "Avg_Fantasy_Points"), digits = 1) %>%
+      formatStyle(
+        "Label",
+        color = styleEqual(
+          c("QB", "RB", "WR", "TE"),
+          c("#00AA00", "#0000FF", "#FF0000", "#FF8800")
+        )
+      ) %>%
+      formatStyle(
+        "Avg_Fantasy_Points",
+        background = styleColorBar(results$VoRP$Avg_Fantasy_Points, "lightgreen"),
+        fontWeight = styleInterval(mean(results$VoRP$Avg_Fantasy_Points), c("normal", "bold"))
       )
-    )
   })
 
   # Download Excel
@@ -313,9 +488,12 @@ server <- function(input, output, session) {
       wb <- createWorkbook()
       addWorksheet(wb, "QB")
       writeData(wb, "QB", results$QB)
-      addWorksheet(wb, "RB"); writeData(wb, "RB", results$RB)
-      addWorksheet(wb, "WR"); writeData(wb, "WR", results$WR)
-      addWorksheet(wb, "TE"); writeData(wb, "TE", results$TE)
+      addWorksheet(wb, "RB")
+      writeData(wb, "RB", results$RB)
+      addWorksheet(wb, "WR")
+      writeData(wb, "WR", results$WR)
+      addWorksheet(wb, "TE")
+      writeData(wb, "TE", results$TE)
       saveWorkbook(wb, file, overwrite = TRUE)
     }
   )
@@ -337,11 +515,11 @@ server <- function(input, output, session) {
       avg_TE <- results$avg_TE
       avg_all_vorp_sorted <- results$VoRP
       req(avg_all_vorp_sorted)
-      
+
       # Create league details dataframe
       league_details <- data.frame(
         Setting = c("Teams", "QBs", "RBs", "WRs", "TEs", "Flex (RB/WR/TE)"),
-        Value   = c(
+        Value = c(
           as.numeric(input$leagueSize),
           as.numeric(input$qbStarters),
           as.numeric(input$rbStarters),
@@ -376,8 +554,8 @@ server <- function(input, output, session) {
       # line_style <- createStyle(border = "bottom", borderStyle = "thick", borderColour = "#000000")
       # line_style <- createStyle(border = "bottom", borderStyle = "thick")
       line_style <- openxlsx::createStyle(
-        border = "BOTTOM",      # must match exactly LEFT, RIGHT, TOP, BOTTOM
-        borderStyle = "thick", 
+        border = "BOTTOM", # must match exactly LEFT, RIGHT, TOP, BOTTOM
+        borderStyle = "thick",
         borderColour = "#000000"
       )
 
@@ -385,7 +563,7 @@ server <- function(input, output, session) {
         wb,
         sheet = "All Positions",
         style = line_style,
-        rows = last_positive_row + 1,  # +1 if header row exists
+        rows = last_positive_row + 1, # +1 if header row exists
         cols = 1:ncol(avg_all_vorp_sorted),
         gridExpand = TRUE,
         stack = TRUE
@@ -393,18 +571,18 @@ server <- function(input, output, session) {
 
       # --- 2. Make every nth player bold for each position ---
       bold_style <- createStyle(textDecoration = "bold")
-      positions <- unique(sub("[0-9]+$", "", avg_all_vorp_sorted$Label))  # e.g., "QB", "RB", "WR", "TE"
+      positions <- unique(sub("[0-9]+$", "", avg_all_vorp_sorted$Label)) # e.g., "QB", "RB", "WR", "TE"
 
       for (pos in positions) {
-        pos_rows <- grep(paste0("^", pos), avg_all_vorp_sorted$Label)  # indices of that position
+        pos_rows <- grep(paste0("^", pos), avg_all_vorp_sorted$Label) # indices of that position
         # Apply bold to every nth player, where n = leagueSize
         bold_rows <- pos_rows[seq(input$leagueSize, length(pos_rows), by = input$leagueSize)]
-        
+
         addStyle(
           wb,
           sheet = "All Positions",
           style = bold_style,
-          rows = bold_rows + 1,  # +1 for header row
+          rows = bold_rows + 1, # +1 for header row
           cols = 1:ncol(avg_all_vorp_sorted),
           gridExpand = TRUE,
           stack = TRUE
@@ -415,14 +593,14 @@ server <- function(input, output, session) {
 
       # Add border style
       # border_style <- createStyle(borderStyle = "thin")
-      border_style <- createStyle(border = c("TOP","BOTTOM","LEFT","RIGHT"), borderStyle = "thin")
+      border_style <- createStyle(border = c("TOP", "BOTTOM", "LEFT", "RIGHT"), borderStyle = "thin")
 
       # Add borders around league details table
       addStyle(
         wb,
         sheet = "All Positions",
         style = border_style,
-        rows = 1:(nrow(league_details) + 1),  # +1 if you want to include header
+        rows = 1:(nrow(league_details) + 1), # +1 if you want to include header
         cols = 5:6,
         gridExpand = TRUE,
         stack = TRUE

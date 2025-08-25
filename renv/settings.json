@@ -10,6 +10,9 @@
   "ppm.enabled": null,
   "ppm.ignored.urls": [],
   "r.version": null,
+  "[r]": {
+    "editor.formatOnSave": true
+  },
   "snapshot.type": "implicit",
   "use.cache": true,
   "vcs.ignore.cellar": true,
