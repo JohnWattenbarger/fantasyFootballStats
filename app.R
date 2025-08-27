@@ -274,55 +274,115 @@ runVorpAnalysis <- function(input, results) {
 }
 
 # Function to apply gradient coloring to a single column
-apply_column_gradient <- function(df, column, n = 32, high_is_good = TRUE) {
+apply_column_gradient <- function(dt, df, column, n = 32, high_is_good = TRUE) {
   # Subset top n rows
   df_subset <- df[1:min(n, nrow(df)), , drop = FALSE]
 
   # Get the values to scale
   values <- df_subset[[column]]
 
-  # Scale between 0 and 1
-  rng <- range(values, na.rm = TRUE)
-  scaled <- (values - rng[1]) / diff(rng)
+  # Defensive check: skip if all NA or no variance
+  if (all(is.na(values)) || diff(range(values, na.rm = TRUE)) == 0) {
+    message(sprintf("Skipping gradient for column '%s' (all NA or zero range)", column))
+    return(dt)
+  }
 
-  # Define palette (red → white → green or green → white → red)
+  # Define min/max
+  min_val <- min(values, na.rm = TRUE)
+  max_val <- max(values, na.rm = TRUE)
+
+  # Palette
   if (high_is_good) {
     pal <- colorRampPalette(c("red", "white", "green"))
   } else {
     pal <- colorRampPalette(c("green", "white", "red"))
   }
 
-  # Assign colors
-  # colors <- pal(100)[as.numeric(cut(scaled, breaks = 100))]
-  # Include rightmost = TRUE so the max value is included
-  colors <- pal(100)[as.numeric(cut(scaled, breaks = 100, include.lowest = TRUE, right = TRUE))]
+  # large amount of steps for smooth gradient
+  colors <- pal(20)
+  breaks <- seq(min_val, max_val, length.out = length(colors) + 1)
+  cuts <- breaks[-c(1, length(breaks))]
+  backgroundColor <- styleInterval(cuts, colors)
 
-  # Return with style applied (example for DT)
-  df_subset[[column]] <- DT::formatStyle(
-    columns = column,
-    backgroundColor = DT::styleEqual(values, colors)
-  )
+  # Apply style to dt and return it
+  dt <- dt %>%
+    formatStyle(
+      columns = column,
+      backgroundColor = backgroundColor
+    )
 
-  return(df_subset)
+  return(dt)
 }
 
 # Function to render any position table
-render_position_table <- function(df, order_col = "Fantasy_Points",
+render_position_table <- function(df, pos, order_col = "Fantasy_Points",
                                   round_cols = NULL,
                                   gradient_cols = NULL,
                                   gradient_n = 32,
                                   gradient_direction = NULL) {
+  # Top-N cutoff based on Fantasy_Points
+  top_n <- ifelse(pos %in% c("QB", "TE"), 32, 64)
+
+  # Sort by Fantasy_Points and slice top N (used for gradients)
+  df_top <- df %>%
+    dplyr::arrange(dplyr::desc(Fantasy_Points)) %>%
+    dplyr::slice_head(n = top_n)
+
+  # Define hidden columns
+  hidden_cols_all <- c("Year", "Pos", "Team", "GS")
+  hidden_cols_qb <- c(
+    "QBrec", "Cmp", "Pa_Att", "TD.", "Int.", "Pa_1D", "Succ..x", "Pa_Lng",
+    "AY_A", "Yd_Com", "QBR", "Sk", "Sk_Yds", "Sk.", "X4QC", "GWD", "Ru_Att",
+    "Ru_1D", "Succ..y", "Ru_Lng", "Ru_Yds_G", "A.G", "Fmb", "Awards"
+  )
+  hidden_cols_rb <- c(
+    "Fmb", "Ru_1D", "Succ..x", "Ru_Lng", "A.G", "Awards.x", "Rec", "Re_1D",
+    "Succ..y", "Re_Lng", "Re_G", "Ctch.", "Tgt", "Y.Tgt", "Awards.y"
+  )
+  hidden_cols_wrte <- c("Re_1D", "Succ.", "Re_Lng", "Re_G", "Fmb", "Awards")
+
+  hidden_cols <- hidden_cols_all
+  if (pos == "QB") hidden_cols <- c(hidden_cols, hidden_cols_qb)
+  if (pos == "RB") hidden_cols <- c(hidden_cols, hidden_cols_rb)
+  if (pos %in% c("WR", "TE")) hidden_cols <- c(hidden_cols, hidden_cols_wrte)
+
+  # ---- Debug: show available columns
+  message("Available df cols: ", paste(names(df), collapse = ", "))
+
+  # Never hide these (safety)
+  protect_cols <- unique(c(order_col, "Fantasy_Points"))
+
+  # Match against real df names (no make.names)
+  hidden_cols_matched <- intersect(hidden_cols, names(df))
+  hidden_cols_matched <- setdiff(hidden_cols_matched, protect_cols)
+
+  # Build indices
+  hidden_idx_r <- which(names(df) %in% hidden_cols_matched) # R: 1-based
+  hidden_idx_js <- hidden_idx_r - 1 # DataTables: 0-based
+
+  # ---- Debug: what we asked to hide, matched, and indices
+  # message("Requested hidden cols: ", paste(hidden_cols, collapse = ", "))
+  # message("Hidden cols matched: ", paste(hidden_cols_matched, collapse = ", "))
+  # message("Hidden cols NOT found: ", paste(setdiff(hidden_cols, names(df)), collapse = ", "))
+  # message("Protected (never hide) cols: ", paste(protect_cols, collapse = ", "))
+  # message("Hidden indices (R 1-based): ", paste(hidden_idx_r, collapse = ", "))
+  # message("Hidden indices (DT 0-based): ", paste(hidden_idx_js, collapse = ", "))
+  # # Optional: show mapping 1-based index -> name
+  # message("Index->Name map: ", paste(sprintf("%d=%s", seq_along(names(df)), names(df)), collapse = ", "))
+
+  # Build the datatable (NOTE: we still show full df; gradients use df_top)
   dt <- DT::datatable(
     df,
     extensions = c("Buttons", "ColReorder", "FixedHeader"),
     options = list(
       dom = "Bfrtip",
       buttons = c("colvis"),
-      pageLength = 25,
+      pageLength = top_n, # rows per page
       autoWidth = TRUE,
       colReorder = TRUE,
       fixedHeader = TRUE,
-      order = list(list(which(colnames(df) == order_col), "desc"))
+      order = list(list(which(colnames(df) == order_col) - 1, "desc")), # DT expects 0-based here too
+      columnDefs = list(list(visible = FALSE, targets = hidden_idx_js))
     ),
     rownames = FALSE
   )
@@ -341,25 +401,7 @@ render_position_table <- function(df, order_col = "Fantasy_Points",
         TRUE
       }
 
-      # Subset for top n rows if n is provided
-      n_rows <- min(gradient_n, nrow(df))
-      values <- df[[col]][1:n_rows]
-
-      # Defensive check
-      if (all(is.na(values)) || diff(range(values, na.rm = TRUE)) == 0) {
-        message(sprintf("Skipping gradient for column '%s' (all NA or zero range)", col))
-        next # skip bad column
-      }
-
-      rng <- range(values, na.rm = TRUE)
-      scaled <- (values - rng[1]) / diff(rng)
-      pal <- if (high_good) colorRampPalette(c("red", "white", "green")) else colorRampPalette(c("green", "white", "red"))
-      colors <- pal(100)[as.numeric(cut(scaled, breaks = 100))]
-
-      dt <- dt %>% formatStyle(
-        columns = col,
-        backgroundColor = styleEqual(values, colors)
-      )
+      dt <- apply_column_gradient(dt, df_top, col, n = gradient_n, high_is_good = high_good)
     }
   }
 
@@ -377,7 +419,7 @@ rb_gradient <- c(
   "Tgt" = TRUE, "Re_Yds" = TRUE, "Yd_Rec" = TRUE, "Re_TDs" = TRUE, "Y.Tgt" = TRUE, "Fantasy_Points" = TRUE
 )
 wrte_gradient <- c(
-  "Tgt" = TRUE, "Re_Yds" = TRUE, "Yd_Rec" = TRUE, "Re_TDs" = TRUE, "Y.Tgt" = TRUE, "Fantasy_Points" = TRUE
+  "Tgt" = TRUE, "Re_Yds" = TRUE, "Yd_Rec" = TRUE, "Re_TDs" = TRUE, "Re_Yds_G" = TRUE, "Y.Tgt" = TRUE, "Fantasy_Points" = TRUE
 )
 
 # For high-to-low columns like Age or Int
@@ -399,6 +441,7 @@ server <- function(input, output, session) {
     req(results$QB)
     render_position_table(
       results$QB,
+      pos = "QB",
       round_cols = c("Fantasy_Points"),
       gradient_cols = c(names(qb_gradient), high_to_low_cols),
       gradient_direction = c(qb_gradient, setNames(rep(FALSE, length(high_to_low_cols)), high_to_low_cols)),
@@ -410,6 +453,7 @@ server <- function(input, output, session) {
     req(results$RB)
     render_position_table(
       results$RB,
+      pos = "RB",
       round_cols = c("Fantasy_Points"),
       gradient_cols = c(names(rb_gradient), high_to_low_cols),
       gradient_direction = c(rb_gradient, setNames(rep(FALSE, length(high_to_low_cols)), high_to_low_cols)),
@@ -421,6 +465,7 @@ server <- function(input, output, session) {
     req(results$WR)
     render_position_table(
       results$WR,
+      pos = "WR",
       round_cols = c("Fantasy_Points"),
       gradient_cols = c(names(wrte_gradient), high_to_low_cols),
       gradient_direction = c(wrte_gradient, setNames(rep(FALSE, length(high_to_low_cols)), high_to_low_cols)),
@@ -432,6 +477,7 @@ server <- function(input, output, session) {
     req(results$TE)
     render_position_table(
       results$TE,
+      pos = "TE",
       round_cols = c("Fantasy_Points"),
       gradient_cols = c(names(wrte_gradient), high_to_low_cols),
       gradient_direction = c(wrte_gradient, setNames(rep(FALSE, length(high_to_low_cols)), high_to_low_cols)),
@@ -460,7 +506,8 @@ server <- function(input, output, session) {
         colReorder = TRUE,
         fixedHeader = TRUE,
         # order = list(list(voRP_col_index, "desc")) # fixed sorting
-        order = list(list(2, "desc")) # VoRP is 2nd column
+        # order = list(list(2, "desc")) # VoRP is 2nd column
+        order = list(list(1, "desc")) # column index 1 = 2nd column = VoRP
       ),
       rownames = FALSE
     ) %>%
