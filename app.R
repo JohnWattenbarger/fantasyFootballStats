@@ -271,6 +271,11 @@ runVorpAnalysis <- function(input, results) {
   results$avg_WR <- avg_WR
   results$avg_TE <- avg_TE
   results$VoRP <- avg_all_vorp_sorted
+
+  # Add a # or Index column
+  results$VoRP <- results$VoRP %>%
+    mutate(`#` = row_number()) %>%
+    relocate(`#`, .before = 1)
 }
 
 # Function to apply gradient coloring to a single column
@@ -505,9 +510,7 @@ server <- function(input, output, session) {
         autoWidth = TRUE,
         colReorder = TRUE,
         fixedHeader = TRUE,
-        # order = list(list(voRP_col_index, "desc")) # fixed sorting
-        # order = list(list(2, "desc")) # VoRP is 2nd column
-        order = list(list(1, "desc")) # column index 1 = 2nd column = VoRP
+        order = list(list(2, "desc")) # column index 2 = 3rd column = VoRP
       ),
       rownames = FALSE
     ) %>%
@@ -597,9 +600,6 @@ server <- function(input, output, session) {
 
       # --- 1. Add a line after last positive VoRP player ---
       last_positive_row <- max(which(avg_all_vorp_sorted$VoRP >= 0))
-      # line_style <- createStyle(border = "bottom", borderColour = "#000000", borderStyle = "thick")
-      # line_style <- createStyle(border = "bottom", borderStyle = "thick", borderColour = "#000000")
-      # line_style <- createStyle(border = "bottom", borderStyle = "thick")
       line_style <- openxlsx::createStyle(
         border = "BOTTOM", # must match exactly LEFT, RIGHT, TOP, BOTTOM
         borderStyle = "thick",
