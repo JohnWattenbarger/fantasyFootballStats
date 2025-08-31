@@ -1,4 +1,3 @@
 Improvements:
 - Add gradient for last year's stats
 - Add combined Rushing + Receiving columns for RB (yards, TDs, Attempts)
-- Fix VoRP styling (no bold)

@@ -588,8 +588,27 @@ server <- function(input, output, session) {
 
       # Create the 1st "All Positions" sheet
       writeData(wb, "All Positions", avg_all_vorp_sorted)
-      # Add league details data to "All Positions" starting at column E (col = 5), row 1
-      writeData(wb, "All Positions", league_details, startCol = 5, startRow = 1)
+      # Add league details data to "All Positions" starting at column F (col = 6), row 2
+      league_details_start_col <- 6
+      league_details_start_row <- 2
+      writeData(wb, "All Positions", league_details, startCol = league_details_start_col, startRow = league_details_start_row)
+
+
+      # League details table styling
+
+      # Add border style
+      border_style <- createStyle(border = c("TOP", "BOTTOM", "LEFT", "RIGHT"), borderStyle = "thin")
+
+      # Add borders around league details table
+      addStyle(
+        wb,
+        sheet = "All Positions",
+        style = border_style,
+        rows = league_details_start_row:(nrow(league_details) + league_details_start_row), # +1 if you want to include header
+        cols = league_details_start_col:(league_details_start_col + 1),
+        gridExpand = TRUE,
+        stack = TRUE
+      )
 
       ### Add extra styling
 
@@ -618,13 +637,11 @@ server <- function(input, output, session) {
 
       # --- 2. Make every nth player bold for each position ---
       bold_style <- createStyle(textDecoration = "bold")
-      positions <- unique(sub("[0-9]+$", "", avg_all_vorp_sorted$Label)) # e.g., "QB", "RB", "WR", "TE"
-
-      for (pos in positions) {
-        pos_rows <- grep(paste0("^", pos), avg_all_vorp_sorted$Label) # indices of that position
-        # Apply bold to every nth player, where n = leagueSize
-        bold_rows <- pos_rows[seq(input$leagueSize, length(pos_rows), by = input$leagueSize)]
-
+      league_size <- as.numeric(input$leagueSize)
+      # Bold every nth row (excluding header), where n = league size
+      n_rows <- nrow(avg_all_vorp_sorted)
+      bold_rows <- which((seq_len(n_rows) %% league_size) == 0)
+      if (length(bold_rows) > 0) {
         addStyle(
           wb,
           sheet = "All Positions",
@@ -636,22 +653,6 @@ server <- function(input, output, session) {
         )
       }
 
-      # League details table styling
-
-      # Add border style
-      # border_style <- createStyle(borderStyle = "thin")
-      border_style <- createStyle(border = c("TOP", "BOTTOM", "LEFT", "RIGHT"), borderStyle = "thin")
-
-      # Add borders around league details table
-      addStyle(
-        wb,
-        sheet = "All Positions",
-        style = border_style,
-        rows = 1:(nrow(league_details) + 1), # +1 if you want to include header
-        cols = 5:6,
-        gridExpand = TRUE,
-        stack = TRUE
-      )
 
       writeData(wb, "All Positions", avg_all_vorp_sorted)
       # Apply styles for Label (1st) column based on position
@@ -660,16 +661,17 @@ server <- function(input, output, session) {
       style_WR <- createStyle(fontColour = "#FF0000") # red
       style_TE <- createStyle(fontColour = "#FF8800") # orange
 
+      labels_col_index <- 2
       labels <- avg_all_vorp_sorted$Label
       for (i in seq_along(labels)) {
         if (startsWith(labels[i], "QB")) {
-          addStyle(wb, "All Positions", style_QB, rows = i + 1, cols = 1, gridExpand = TRUE)
+          addStyle(wb, "All Positions", style_QB, rows = i + 1, cols = labels_col_index, gridExpand = TRUE)
         } else if (startsWith(labels[i], "RB")) {
-          addStyle(wb, "All Positions", style_RB, rows = i + 1, cols = 1, gridExpand = TRUE)
+          addStyle(wb, "All Positions", style_RB, rows = i + 1, cols = labels_col_index, gridExpand = TRUE)
         } else if (startsWith(labels[i], "WR")) {
-          addStyle(wb, "All Positions", style_WR, rows = i + 1, cols = 1, gridExpand = TRUE)
+          addStyle(wb, "All Positions", style_WR, rows = i + 1, cols = labels_col_index, gridExpand = TRUE)
         } else if (startsWith(labels[i], "TE")) {
-          addStyle(wb, "All Positions", style_TE, rows = i + 1, cols = 1, gridExpand = TRUE)
+          addStyle(wb, "All Positions", style_TE, rows = i + 1, cols = labels_col_index, gridExpand = TRUE)
         }
       }
 
