@@ -9,14 +9,18 @@ library(openxlsx)
 # source("config") --> Might need to manually change export config to FALSE after source() call
 
 assign_flex_starters <- function(RB, WR, TE, starter_counts) {
-  # Get remaining players after starters
-  RB_sorted <- RB[order(-RB$Fantasy_Points), ]
-  WR_sorted <- WR[order(-WR$Fantasy_Points), ]
-  TE_sorted <- TE[order(-TE$Fantasy_Points), ]
+    if (starter_counts$FLEX <= 0) {
+        return(starter_counts)
+    }
 
-  RB_remaining <- RB_sorted[(starter_counts$RB + 1):nrow(RB_sorted), ]
-  WR_remaining <- WR_sorted[(starter_counts$WR + 1):nrow(WR_sorted), ]
-  TE_remaining <- TE_sorted[(starter_counts$TE + 1):nrow(TE_sorted), ]
+    # Get remaining players after starters
+    RB_sorted <- RB[order(-RB$Fantasy_Points), ]
+    WR_sorted <- WR[order(-WR$Fantasy_Points), ]
+    TE_sorted <- TE[order(-TE$Fantasy_Points), ]
+
+    RB_remaining <- RB_sorted[(starter_counts$RB + 1):nrow(RB_sorted), ]
+    WR_remaining <- WR_sorted[(starter_counts$WR + 1):nrow(WR_sorted), ]
+    TE_remaining <- TE_sorted[(starter_counts$TE + 1):nrow(TE_sorted), ]
 
     # Ensure all data frames have the same columns
     all_cols <- unique(c(colnames(RB_remaining), colnames(WR_remaining), colnames(TE_remaining)))
@@ -32,18 +36,18 @@ assign_flex_starters <- function(RB, WR, TE, starter_counts) {
     # Combine remaining flex-eligible players
     flex_pool <- rbind(RB_remaining, WR_remaining, TE_remaining)
 
-  # Pick top N flex players
-  flex_pool <- flex_pool[order(-flex_pool$Fantasy_Points), ]
-  flex_starters <- flex_pool[1:starter_counts$FLEX, ]
+    # Pick top N flex players
+    flex_pool <- flex_pool[order(-flex_pool$Fantasy_Points), ]
+    flex_starters <- flex_pool[1:starter_counts$FLEX, ]
 
-  # Count how many flex starters per position
-  flex_counts <- table(flex_starters$Pos)
-  # Add to starter_counts
-  starter_counts$RB <- starter_counts$RB + ifelse(!is.na(flex_counts["RB"]), flex_counts["RB"], 0)
-  starter_counts$WR <- starter_counts$WR + ifelse(!is.na(flex_counts["WR"]), flex_counts["WR"], 0)
-  starter_counts$TE <- starter_counts$TE + ifelse(!is.na(flex_counts["TE"]), flex_counts["TE"], 0)
+    # Count how many flex starters per position
+    flex_counts <- table(flex_starters$Pos)
+    # Add to starter_counts
+    starter_counts$RB <- starter_counts$RB + ifelse(!is.na(flex_counts["RB"]), flex_counts["RB"], 0)
+    starter_counts$WR <- starter_counts$WR + ifelse(!is.na(flex_counts["WR"]), flex_counts["WR"], 0)
+    starter_counts$TE <- starter_counts$TE + ifelse(!is.na(flex_counts["TE"]), flex_counts["TE"], 0)
 
-  return(starter_counts)
+    return(starter_counts)
 }
 
 # Helper function to get average points per position rank

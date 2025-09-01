@@ -13,7 +13,6 @@ createTableToExport <- function(position, currentYear, numberOfColumns) {
     return(position.export) # <--- add this line
 }
 
-
 # returns how many starters there are (for a 10 man standard league)
 getNumberOfStarters <- function(position) {
     numberOfStarters <- 0

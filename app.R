@@ -262,7 +262,8 @@ runVorpAnalysis <- function(input, results) {
 
   avg_all_vorp <- bind_rows(avg_QB, avg_RB, avg_WR, avg_TE)
   avg_all_vorp$Label <- paste0(avg_all_vorp$Position, avg_all_vorp$Rank)
-  avg_all_vorp_sorted <- avg_all_vorp[order(-avg_all_vorp$VoRP), c("Label", "VoRP", "Avg_Fantasy_Points")]
+  avg_all_vorp$Pos <- avg_all_vorp$Position
+  avg_all_vorp_sorted <- avg_all_vorp[order(-avg_all_vorp$VoRP), c("Label", "VoRP", "Avg_Fantasy_Points", "Pos")]
   avg_all_vorp_sorted$VoRP <- round(avg_all_vorp_sorted$VoRP, 1)
   avg_all_vorp_sorted$Avg_Fantasy_Points <- round(avg_all_vorp_sorted$Avg_Fantasy_Points, 1)
 
@@ -510,7 +511,8 @@ server <- function(input, output, session) {
         autoWidth = TRUE,
         colReorder = TRUE,
         fixedHeader = TRUE,
-        order = list(list(2, "desc")) # column index 2 = 3rd column = VoRP
+        order = list(list(2, "desc")),
+        columnDefs = list(list(visible = FALSE, targets = which(colnames(results$VoRP) == "Pos") - 1))
       ),
       rownames = FALSE
     ) %>%
@@ -520,7 +522,8 @@ server <- function(input, output, session) {
         color = styleEqual(
           c("QB", "RB", "WR", "TE"),
           c("#00AA00", "#0000FF", "#FF0000", "#FF8800")
-        )
+        ),
+        valueColumns = "Pos"
       ) %>%
       formatStyle(
         "Avg_Fantasy_Points",
