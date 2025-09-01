@@ -32,5 +32,6 @@ Uploading to shinyapp.io for online hosting:
   - library(rsconnect)
   - rsconnect::setAccountInfo(name='johnwattenbarger', token=**********
     > Get the token from logging in to shinyapp.io --> https://www.shinyapps.io/admin/#/dashboard
+    > Click profile name in top right, then "Token"
   - deployApp()
 
