@@ -8,41 +8,26 @@ library(openxlsx)
 # source("main.R")
 # source("config") --> Might need to manually change export config to FALSE after source() call
 
-assign_flex_starters <- function(RB, WR, TE, starter_counts) {
+assign_flex_starters <- function(avg_RB, avg_WR, avg_TE, starter_counts) {
     if (starter_counts$FLEX <= 0) {
         return(starter_counts)
     }
 
-    # Get remaining players after starters
-    RB_sorted <- RB[order(-RB$Fantasy_Points), ]
-    WR_sorted <- WR[order(-WR$Fantasy_Points), ]
-    TE_sorted <- TE[order(-TE$Fantasy_Points), ]
-
-    RB_remaining <- RB_sorted[(starter_counts$RB + 1):nrow(RB_sorted), ]
-    WR_remaining <- WR_sorted[(starter_counts$WR + 1):nrow(WR_sorted), ]
-    TE_remaining <- TE_sorted[(starter_counts$TE + 1):nrow(TE_sorted), ]
-
-    # Ensure all data frames have the same columns
-    all_cols <- unique(c(colnames(RB_remaining), colnames(WR_remaining), colnames(TE_remaining)))
-    for (col in all_cols) {
-        if (!(col %in% colnames(RB_remaining))) RB_remaining[[col]] <- NA
-        if (!(col %in% colnames(WR_remaining))) WR_remaining[[col]] <- NA
-        if (!(col %in% colnames(TE_remaining))) TE_remaining[[col]] <- NA
-    }
-    RB_remaining <- RB_remaining[, all_cols]
-    WR_remaining <- WR_remaining[, all_cols]
-    TE_remaining <- TE_remaining[, all_cols]
+    # Get remaining players after position starters from the averaged rank data
+    RB_remaining <- avg_RB[avg_RB$Rank > starter_counts$RB, ]
+    WR_remaining <- avg_WR[avg_WR$Rank > starter_counts$WR, ]
+    TE_remaining <- avg_TE[avg_TE$Rank > starter_counts$TE, ]
 
     # Combine remaining flex-eligible players
     flex_pool <- rbind(RB_remaining, WR_remaining, TE_remaining)
 
-    # Pick top N flex players
-    flex_pool <- flex_pool[order(-flex_pool$Fantasy_Points), ]
-    flex_starters <- flex_pool[1:starter_counts$FLEX, ]
+    # Pick top N flex players by average fantasy points
+    flex_pool <- flex_pool[order(-flex_pool$Avg_Fantasy_Points), ]
+    flex_count <- min(starter_counts$FLEX, nrow(flex_pool))
+    flex_starters <- flex_pool[1:flex_count, ]
 
     # Count how many flex starters per position
-    flex_counts <- table(flex_starters$Pos)
-    # Add to starter_counts
+    flex_counts <- table(flex_starters$Position)
     starter_counts$RB <- starter_counts$RB + ifelse(!is.na(flex_counts["RB"]), flex_counts["RB"], 0)
     starter_counts$WR <- starter_counts$WR + ifelse(!is.na(flex_counts["WR"]), flex_counts["WR"], 0)
     starter_counts$TE <- starter_counts$TE + ifelse(!is.na(flex_counts["TE"]), flex_counts["TE"], 0)
@@ -80,12 +65,10 @@ run_vorp_analysis <- function() {
     # TODO: change these to have a team count multiplied by position counts, and use Flex values
     starter_counts <- list(
         QB = 24, # e.g., 2 QBs x 12 teams
-        # RB = 36,
         RB = 24,
-        # WR = 48,
         WR = 24,
         TE = 12,
-        Flex = 24
+        FLEX = 24
     )
 
     # Get average points by rank for each position
@@ -94,6 +77,9 @@ run_vorp_analysis <- function() {
     avg_RB <- getAvgPointsByRank(RB, "RB", top_n)
     avg_WR <- getAvgPointsByRank(WR, "WR", top_n)
     avg_TE <- getAvgPointsByRank(TE, "TE", top_n)
+
+    # Assign flex starters using averaged rank data
+    starter_counts <- assign_flex_starters(avg_RB, avg_WR, avg_TE, starter_counts)
 
     # Combine all positions
     avg_all <- bind_rows(avg_QB, avg_RB, avg_WR, avg_TE)

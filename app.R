@@ -236,14 +236,14 @@ runVorpAnalysis <- function(input, results) {
     FLEX = leagueSize * flexSpots
   )
 
-  # Assign flex starters
-  starter_counts <- assign_flex_starters(RB, WR, TE, starter_counts)
-
   top_n <- 100
   avg_QB <- getAvgPointsByRank(QB, "QB", top_n)
   avg_RB <- getAvgPointsByRank(RB, "RB", top_n)
   avg_WR <- getAvgPointsByRank(WR, "WR", top_n)
   avg_TE <- getAvgPointsByRank(TE, "TE", top_n)
+
+  # Assign flex starters using the averaged rank data
+  starter_counts <- assign_flex_starters(avg_RB, avg_WR, avg_TE, starter_counts)
 
   # Defensive checks for VORP tables
   for (df in list(avg_QB, avg_RB, avg_WR, avg_TE)) {
